@@ -5,6 +5,26 @@ dependencies {
     api 'org.apache.logging.log4j:log4j-api:2.25.2'
     implementation 'org.apache.logging.log4j:log4j-core:2.25.2'
 
+	//////////////////////////////////////////////////////////////    
+	// SWT    
+	//////////////////////////////////////////////////////////////    
+	// Core SWT + JFace (platform-independent)
+    implementation 'org.eclipse.platform:org.eclipse.swt:3.134.0'
+    implementation 'org.eclipse.platform:org.eclipse.jface:3.39.100'
+
+    // Platform-specific native fragments (add all for multi-platform support)
+    implementation 'org.eclipse.platform:org.eclipse.swt.win32.win32.x86_64:3.134.0'
+    implementation 'org.eclipse.platform:org.eclipse.swt.win32.win32.aarch64:3.134.0'  // if supporting ARM Windows
+
+    implementation 'org.eclipse.platform:org.eclipse.swt.cocoa.macosx.x86_64:3.134.0'
+    implementation 'org.eclipse.platform:org.eclipse.swt.cocoa.macosx.aarch64:3.134.0'
+
+    implementation 'org.eclipse.platform:org.eclipse.swt.gtk.linux.x86_64:3.134.0'
+    implementation 'org.eclipse.platform:org.eclipse.swt.gtk.linux.aarch64:3.134.0'  // for ARM Linux
+	//////////////////////////////////////////////////////////////    
+	// End of SWT    
+	//////////////////////////////////////////////////////////////    
+
     // Testing
     testImplementation(group: 'junit', name: 'junit', version: '4.13.1') {
         exclude module: 'org.hamcrest'

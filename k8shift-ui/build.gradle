@@ -4,68 +4,15 @@ buildscript {
             url 'https://plugins.gradle.org/m2/'
         }
     }
-    dependencies {
-        classpath 'dev.equo.p2deps:dev.equo.p2deps.gradle.plugin:1.7.8'
-    }
-
-    ext {
-        osgi_platform = 'win32.win32.x86_64'
-        swt_version = '3.129.0'
-    }
-}
-
-apply plugin: 'dev.equo.p2deps'
-apply plugin: 'application'
-
-p2deps {
-    into (['api', 'compileOnly', 'testImplementation'], {
-        p2repo 'https://download.eclipse.org/releases/2025-12/202512101000/'
-        install 'org.eclipse.swt'
-        install 'org.eclipse.jface'
-    })
-
-    into('sourceArtifacts', {
-        p2repo 'https://download.eclipse.org/releases/2025-12/202512101000/'
-        install 'org.eclipse.swt.win32.win32.x86_64.source'
-        install 'org.eclipse.jface.source'
-    })
-}
-
-sourceSets {
-    main {
-        resources {
-            srcDirs = ['src/main/resources']
-        }
-        java {
-            srcDirs = ['src/main/java']
-        }
-        compileClasspath += configurations.p2Binaries
-        compileClasspath += configurations.sourceArtifacts
-    }
-}
-
-repositories {
-    maven {
-        url 'https://plugins.gradle.org/m2/'
-        metadataSources {
-            mavenPom()
-            artifact()
-        }
-    }
-    mavenLocal()
 }
 
 description = 'k8shift-ui'
 
+apply plugin: 'application'
 apply plugin: 'java-library'
 
 application {
     mainClass = 'com.zappapps.k8shift.ui.K8ShiftApplication'
-}
-
-// Ensure runtime classpath includes p2-resolved SWT/JFace binaries
-tasks.named('run') {
-    classpath = sourceSets.main.runtimeClasspath + configurations.p2Binaries
 }
 
 tasks.named('jar') {

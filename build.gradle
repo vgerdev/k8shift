@@ -708,6 +708,18 @@ allprojects {
     configurations.all {
         exclude group: 'xml-apis', module: 'xml-apis' // This is in the JDK now
     }
+
+    tasks.register('copyDependencies', Copy) {
+        description = 'Copies all runtime dependencies (including transitives) into libs/ directory'
+        group = 'Distribution'
+    
+        // Use runtimeClasspath for a typical Java app (includes compile + runtime deps)
+        from configurations.runtimeClasspath
+        into layout.buildDirectory.dir('libs')  // or just 'libs' for project root
+    
+        // Optional: exclude Gradle’s own stuff or specific patterns if needed
+        // exclude { it.file.name.contains('gradle-') } // rare cases
+    }
 }
 
 gradle.taskGraph.afterTask { task ->	
