@@ -1,0 +1,715 @@
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import com.vanniktech.maven.publish.SonatypeHost;
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+buildscript {
+    repositories {
+        mavenCentral()
+        maven { url "https://plugins.gradle.org/m2/" }
+		maven { url 'https://repo.eclipse.org/content/groups/xtext/' }  // Eclipse Xtext Maven prox
+    }
+
+    dependencies {
+        classpath "com.vanniktech:gradle-maven-publish-plugin:0.13.0"
+		classpath 'com.google.gradle:osdetector-gradle-plugin:1.7.3'
+    }
+}
+    
+plugins {
+    // https://plugins.gradle.org/plugin/com.vanniktech.maven.publish
+    // https://github.com/vanniktech/gradle-maven-publish-plugin
+    id "com.vanniktech.maven.publish" version "0.25.2"
+}
+
+class Version {
+    String versionNameString = System.getenv("ORG_GRADLE_PROJECT_VERSION_NAME")
+
+    String toString() {
+        if (versionNameString == null) {
+			def buildTimestamp = LocalDateTime.now()
+			def versionFormat = DateTimeFormatter.ofPattern("yyyy.MM.dd.HHmmss")
+						  
+			return buildTimestamp.format(versionFormat)      
+            //return "1.1.1.1"
+        } else {
+            return "$versionNameString"
+        }
+    }
+}
+
+apply plugin: 'eclipse'
+
+subprojects {
+    apply plugin: 'java'
+    apply plugin: 'eclipse'
+    apply plugin: 'project-report'
+    apply plugin: 'java-library'
+    apply plugin: "com.vanniktech.maven.publish"
+	apply plugin: 'com.google.osdetector'  
+	apply plugin: 'distribution'
+
+    java {
+		sourceCompatibility = JavaVersion.VERSION_25
+		targetCompatibility = JavaVersion.VERSION_25
+    }
+    
+	tasks.withType(JavaCompile) {
+        options.encoding = 'UTF-8'
+    }
+        
+    compileJava.options.encoding = 'UTF-8'
+
+    group='com.zapp-apps'
+
+    version = new Version().toString();
+
+	tasks.withType(JavaCompile) {
+	    options.incremental = true
+	    options.fork = true
+	    options.forkOptions.memoryMaximumSize = '8g'
+	}
+
+	tasks.named('distTar') {
+	    duplicatesStrategy = DuplicatesStrategy.INCLUDE  // last file wins, silent overwrite like pre-Gradle 7
+	    // or use DuplicatesStrategy.EXCLUDE if you prefer first-wins (but INCLUDE is safer for deps)
+		compression = Compression.GZIP     // GZIP / BZIP2 / NONE (default = NONE)
+		archiveExtension = 'tar.gz'        // optional but strongly recommended
+	}
+	
+	// Also good to cover distZip if you use it
+	tasks.named('distZip') {
+	    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+	}
+	
+	// Broader (covers future custom Copy/Tar tasks too)
+	tasks.withType(Tar).configureEach {
+	    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+	}
+	tasks.withType(Zip).configureEach {
+	    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+	}
+		    
+    repositories {
+        maven { url "https://repo1.maven.org/maven2/" }
+        mavenCentral()
+        //jcenter()
+        maven { url "https://repo.gradle.org/gradle/libs-releases/" }
+        
+	    maven {
+	        url = "https://css4j.github.io/maven/"
+	        mavenContent {
+	            releasesOnly()
+	        }
+	        content {
+	            includeGroupByRegex 'io\\.sf\\..*'
+	
+	            // Alternative to the regex:
+	            //includeGroup 'io.sf.carte'
+	            //includeGroup 'io.sf.jclf'
+	            //includeGroup 'io.sf.graphics'
+	            //includeGroup 'io.sf.w3'
+	        }
+	    }
+	    maven {
+	        url = "https://jogamp.org/deployment/maven/"
+	    }
+	    maven {
+	        url = "https://nexus.pentaho.org/content/groups/omni/"
+	    }
+    }
+
+    task allDeps(type: DependencyReportTask) {}
+
+    task checkDependencies() {
+        doLast {
+             configurations.runtimeClasspath.each { file ->
+            if ( file.toString().contains('build') == false) {
+                //println "TRACER checking: " + file.name
+                assert file.exists()
+                //TODO echo -e '\e[1A\e[K'
+                }
+            }
+        }
+    }
+
+configurations.all {
+ resolutionStrategy {
+   //force "groupId:artifactId:Version"
+   
+   force 'org.scala-lang:scala-library:2.13.16'
+   force 'org.reactivestreams:reactive-streams:1.0.4'
+   
+   //force 'org.netbeans:jmi:200507110943'
+   
+   force 'com.typesafe:config:1.4.5'
+   force 'org.jdom:jdom2:2.0.6.1'
+   
+   force 'commons-cli:commons-cli:1.9.0'
+   force 'com.sun.xml.bind:jaxb-impl:2.4.0-b180830.0438'
+   force 'net.sf.jasperreports:jasperreports:7.0.1'
+   force 'net.sourceforge.dynamicreports:dynamicreports-core:6.20.1'
+   force 'org.apache.commons:commons-collections4:4.5.0'
+   force 'org.apache.ant:ant:1.10.1'
+   force 'org.apache.commons:commons-text:1.13.1'
+   force 'org.glassfish.jaxb:jaxb-core:4.0.5'
+   force 'commons-beanutils:commons-beanutils:1.10.0'
+   force 'javax.xml.bind:jaxb-api:2.4.0-b180830.0359'
+   force 'com.sun.xml.bind:jaxb-core:4.0.5'   
+   
+   
+   force 'io.micronaut:micronaut-inject:4.10.14'
+   force 'org.jspecify:jspecify:1.0.0'
+   
+   force 'org.openjdk.jol:jol-core:0.17'
+   
+	force 'com.fasterxml.jackson:jackson-bom:2.20.1'
+	
+	force 'com.fasterxml.jackson.core:jackson-annotations:2.20'
+	force 'com.fasterxml.jackson.core:jackson-databind:2.20.1'              
+	force 'com.fasterxml.jackson.core:jackson-core:2.20.1'
+
+	force 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml:2.20.1'
+	force 'com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.20.1'
+
+	force 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310:2.20.1'
+	
+   
+   
+   force 'org.slf4j:slf4j-api:2.0.17'
+   force 'commons-codec:commons-codec:1.18.0'
+   force 'jakarta.annotation:jakarta.annotation-api:3.0.0'
+   force 'org.jruby.jcodings:jcodings:1.0.61'
+   force 'org.jruby.joni:joni:2.2.3'
+   force 'org.ow2.asm:asm-commons:9.7'
+   force 'org.ow2.asm:asm-tree:9.7'
+   force 'org.ow2.asm:asm-util:9.7'
+   force 'org.ow2.asm:asm:9.7'
+   force 'org.ow2.asm:asm-analysis:9.7'
+   force 'joda-time:joda-time:2.12.7'
+   force 'org.hamcrest:hamcrest:3.0'
+   
+   
+	force 'org.junit.vintage:junit-vintage-engine:5.13.4'
+	force 'org.junit.platform:junit-platform-engine:1.13.4'
+	force 'org.junit.jupiter:junit-jupiter-api:5.13.4'
+	force 'org.junit.jupiter:junit-jupiter-params:5.13.4'
+	force 'org.junit.jupiter:junit-jupiter-engine:5.13.4'
+	force 'org.junit.jupiter:junit-jupiter-migrationsupport:5.13.4'
+	force 'org.junit.platform:junit-platform-commons:1.13.4'
+	force 'org.junit.platform:junit-platform-launcher:1.13.4'
+	force 'org.junit.platform:junit-platform-runner:1.13.4'
+	force 'org.junit.platform:junit-platform-suite-api:1.13.4'
+	force 'org.apiguardian:apiguardian-api:1.1.2'
+	force 'org.junit.jupiter:junit-jupiter:5.13.4'
+	force 'org.junit.platform:junit-platform-suite-commons:1.13.4'
+	force 'org.junit.platform:junit-platform-suite-engine:1.13.4'
+	force 'com.miglayout:miglayout-swt:11.4.2'
+	force 'com.miglayout:miglayout-swing:11.4.2'
+	force 'com.miglayout:miglayout-core:11.4.2'
+	force 'com.miglayout:miglayout-ideutil:11.2'
+	
+	force 'org.osgi:org.osgi.util.promise:1.3.0'
+    force 'org.osgi:osgi.annotation:8.1.0'
+    
+    ////////////////////////////////////////////////
+    // Apache Commons
+    ////////////////////////////////////////////////
+    force 'org.apache.commons:commons-lang3:3.19.0'
+    force 'org.apache.commons:commons-compress:1.28.0'
+    force 'org.apache.xmlgraphics:xmlgraphics-commons:2.11'
+    force 'commons-io:commons-io:2.20.0'
+    force 'org.checkerframework:checker-qual:3.51.1'
+    force 'org.javassist:javassist:3.30.2-GA'
+    force 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.4'
+    force 'jakarta.activation:jakarta.activation-api:2.1.4'
+    force 'org.springframework:spring-core:6.2.11'
+    force 'org.springframework:spring-context:6.2.11'
+    force 'org.springframework:spring-beans:6.2.11'
+    force 'org.springframework:spring-expression:6.2.11'
+    force 'org.slf4j:slf4j-api:2.0.17'
+    force 'org.slf4j:slf4j-simple:2.0.17'
+    force 'org.slf4j:jcl-over-slf4j:2.0.17'
+    force 'org.apache.sshd:sshd-sftp:2.16.0'
+    force 'org.apache.sshd:sshd-osgi:2.16.0'
+    force 'org.apache.sshd:sshd-core:2.16.0'
+    
+    ////////////////////////////////////////////////
+    // End of Apache Commons
+    ////////////////////////////////////////////////
+    
+    force 'org.jetbrains:annotations:20.1.0'
+    
+    force 'org.lwjgl:lwjgl:3.3.6'
+	force 'org.lwjgl:lwjgl:3.3.6:natives-windows-x86'
+	force 'org.lwjgl:lwjgl-stb:3.3.6'
+    force 'org.lwjgl:lwjgl-glfw:3.3.6'
+	force 'org.lwjgl:lwjgl-opengl:3.3.6'
+	force 'org.lwjgl:lwjgl-opengles:3.3.6'
+	force 'org.lwjgl:lwjgl-vulkan:3.3.6'
+	force 'org.lwjglx:lwjgl3-swt-common:1.0.0'
+    force 'org.lwjglx:lwjgl3-swt:1.0.0'
+    force 'org.lwjgl:lwjgl-nanovg:3.3.6'
+    force 'org.joml:joml:1.10.8' // for Matrix operations
+    //force ''
+    
+    ////////////////////////////////////////////////
+    // 
+    ////////////////////////////////////////////////
+    
+    force 'commons-logging:commons-logging:1.3.5'
+    force 'org.antlr:antlr:3.5.3'
+    force 'org.antlr:antlr-runtime:3.5.3'
+    force 'org.antlr:ST4:4.3.4'
+    force 'org.antlr:stringtemplate:4.0.2'
+
+    force 'org.apache.xmlgraphics:batik-anim:1.17'
+    force 'org.apache.xmlgraphics:batik-awt-util:1.17'
+    force 'org.apache.xmlgraphics:batik-bridge:1.17'
+    force 'org.apache.xmlgraphics:batik-codec:1.17'
+    force 'org.apache.xmlgraphics:batik-constants:1.17'
+    force 'org.apache.xmlgraphics:batik-css:1.17'
+    force 'org.apache.xmlgraphics:batik-dom:1.17'
+    force 'org.apache.xmlgraphics:batik-ext:1.17'
+    force 'org.apache.xmlgraphics:batik-extension:1.17'
+    force 'org.apache.xmlgraphics:batik-gui-util:1.17'
+    force 'org.apache.xmlgraphics:batik-gvt:1.17'
+    force 'org.apache.xmlgraphics:batik-i18n:1.17'
+    force 'org.apache.xmlgraphics:batik-parser:1.17'
+    force 'org.apache.xmlgraphics:batik-rasterizer-ext:1.17'
+    force 'org.apache.xmlgraphics:batik-rasterizer:1.17'
+    force 'org.apache.xmlgraphics:batik-script:1.17'
+    force 'org.apache.xmlgraphics:batik-slideshow:1.17'
+    force 'org.apache.xmlgraphics:batik-squiggle-ext:1.17'
+    force 'org.apache.xmlgraphics:batik-squiggle:1.17'
+    force 'org.apache.xmlgraphics:batik-svg-dom:1.17'
+    force 'org.apache.xmlgraphics:batik-svgbrowser:1.17'
+    force 'org.apache.xmlgraphics:batik-svggen:1.17'
+    force 'org.apache.xmlgraphics:batik-svgpp:1.17'
+    force 'org.apache.xmlgraphics:batik-svgrasterizer:1.17'
+    force 'org.apache.xmlgraphics:batik-swing:1.17'
+    force 'org.apache.xmlgraphics:batik-transcoder:1.17'
+    force 'org.apache.xmlgraphics:batik-util:1.17'
+    force 'org.apache.xmlgraphics:batik-ttf2svg:1.17'
+    force 'org.apache.xmlgraphics:batik-xml:1.17'
+    force 'org.apache.xmlgraphics:batik-shared-resources:1.17'
+
+    
+    // Testing
+    force 'com.google.guava:guava:33.4.0-jre'
+    force 'com.google.errorprone:error_prone_annotations:2.38.0'
+    force 'junit:junit:4.13.2'
+    force 'org.hamcrest:hamcrest-core:3.0'
+    
+    force 'org.antlr:antlr4:4.13.2'
+    force 'org.antlr:antlr4-runtime:4.13.2'
+    
+    force 'com.fasterxml.jackson.core:jackson-databind:2.17.1'
+
+
+	// commented out for new p2repo
+    //force 'org.eclipse.platform:org.eclipse.swt:4.23.0'
+    //force 'org.eclipse.platform:org.eclipse.swt.win32.win32.x86_64:4.23.0'
+	//
+    //force 'org.eclipse.jdt:org.eclipse.jdt.annotation:2.3.100'
+    //force 'org.eclipse.jdt:ecj:3.41.0'
+
+    force 'org.eclipse.jdt:org.eclipse.jdt.annotation:2.3.100'
+    //force 'org.eclipse.jdt:ecj:3.44.0'
+	force 'org.eclipse.platform:org.eclipse.jface.databinding:1.15.300'	
+	force 'org.eclipse.platform:org.eclipse.jface.notifications:0.7.300'	
+	force 'org.eclipse.platform:org.eclipse.jface.text:3.27.0'	
+	force 'org.eclipse.platform:org.eclipse.jface:3.36.0'
+	
+	force 'org.eclipse.platform:org.eclipse.e4.tools.compat:4.9.300'
+	force 'org.eclipse.platform:org.eclipse.e4.tools.emf.editor3x:4.10.0'
+	
+	force 'org.eclipse.platform:org.eclipse.urischeme:1.3.500'
+	force 'org.eclipse.platform:org.eclipse.update.configurator:3.5.600'
+	force 'org.eclipse.platform:org.eclipse.ui.workbench.texteditor:3.19.100'
+	force 'org.eclipse.platform:org.eclipse.e4.tools:4.11.0'
+	
+	force 'org.eclipse.platform:org.eclipse.ui.views.properties.tabbed:3.10.400'
+	force 'org.eclipse.platform:org.eclipse.ui.views.log:1.4.700'
+	force 'org.eclipse.platform:org.eclipse.ui.views:3.12.500'
+	
+	force 'org.eclipse.platform:org.eclipse.ui.workbench:3.135.0'
+	force 'org.eclipse.platform:org.eclipse.ui.navigator.resources:3.9.600'
+	force 'org.eclipse.platform:org.eclipse.ui.ide:3.22.500'
+	force 'org.eclipse.platform:org.eclipse.ui.forms:3.13.400'
+	force 'org.eclipse.platform:org.eclipse.ui.externaltools:3.6.500'
+	force 'org.eclipse.platform:org.eclipse.ui.editors:3.19.100'
+	force 'org.eclipse.platform:org.eclipse.ui.navigator:3.13.0'
+	force 'org.eclipse.platform:org.eclipse.ui.console:3.14.200'
+	force 'org.eclipse.platform:org.eclipse.ui.cheatsheets:3.8.500'
+	force 'org.eclipse.platform:org.eclipse.ui:3.207.100'
+	force 'org.eclipse.platform:org.eclipse.text.quicksearch:1.3.0'
+	
+
+	force 'org.eclipse.platform:org.eclipse.core.commands:3.12.300'
+	force 'org.eclipse.platform:org.eclipse.core.contenttype:3.9.600'
+	force 'org.eclipse.platform:org.eclipse.core.runtime:3.33.0'
+	force 'org.eclipse.platform:org.eclipse.ant.launching:1.4.700'
+	force 'org.eclipse.platform:org.eclipse.ant.ui:3.10.0'
+	force 'org.eclipse.platform:org.eclipse.compare:3.11.300'
+	//
+	force 'org.eclipse.platform:org.eclipse.core.databinding:1.13.400'
+	force 'org.eclipse.platform:org.eclipse.core.databinding.beans:1.10.300'
+	force 'org.eclipse.platform:org.eclipse.core.databinding.observable:1.13.300'
+	force 'org.eclipse.platform:org.eclipse.core.databinding.property:1.10.300'
+	force 'org.eclipse.platform:org.eclipse.core.filebuffers:3.8.400'
+	force 'org.eclipse.platform:org.eclipse.core.filesystem:1.11.200'
+	force 'org.eclipse.platform:org.eclipse.core.resources:3.22.100'
+	force 'org.eclipse.platform:org.eclipse.core.variables:3.6.500'
+	force 'org.eclipse.platform:org.eclipse.debug.core:3.22.100'
+	force 'org.eclipse.platform:org.eclipse.debug.ui:3.18.700'
+	force 'org.eclipse.platform:org.eclipse.e4.core.commands:1.1.500'
+	force 'org.eclipse.platform:org.eclipse.e4.core.services:2.5.100'
+	force 'org.eclipse.platform:org.eclipse.e4.emf.xpath:0.6.0'
+	force 'org.eclipse.platform:org.eclipse.e4.tools.emf.ui:4.8.600'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.bindings:0.14.500'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.css.core:0.14.500'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.css.swt:0.15.500'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.css.swt.theme:0.14.500'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.di:1.5.500'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.dialogs:1.6.0'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.ide:3.17.200'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.model.workbench:2.4.500'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.progress:0.4.700'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.services:1.6.500'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.widgets:1.4.200'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.workbench:1.17.0'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.workbench.addons.swt:1.5.600'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.workbench.renderers.swt:0.16.700'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.workbench.swt:0.17.700'
+	force 'org.eclipse.platform:org.eclipse.e4.ui.workbench3:0.17.400'
+	//
+	force 'org.eclipse.jdt:org.eclipse.jdt.core:3.41.0'
+	force 'org.eclipse.jdt:org.eclipse.jdt.core.manipulation:1.22.0'
+	force 'org.eclipse.jdt:org.eclipse.jdt.debug:3.22.0'
+	force 'org.eclipse.jdt:org.eclipse.jdt.debug.ui:3.14.0'
+	force 'org.eclipse.jdt:org.eclipse.jdt.junit:3.17.0'
+	force 'org.eclipse.jdt:org.eclipse.jdt.junit.core:3.13.500'
+	force 'org.eclipse.jdt:org.eclipse.jdt.junit.runtime:3.7.600'
+	force 'org.eclipse.jdt:org.eclipse.jdt.junit4.runtime:1.3.100'
+	force 'org.eclipse.jdt:org.eclipse.jdt.junit5.runtime:1.1.300'
+	force 'org.eclipse.jdt:org.eclipse.jdt.launching:3.23.200'
+	force 'org.eclipse.jdt:org.eclipse.jdt.ui:3.34.0'
+	//
+	force 'org.eclipse.platform:org.eclipse.ltk.core.refactoring:3.15.0'
+	force 'org.eclipse.platform:org.eclipse.ltk.ui.refactoring:3.13.500'
+	//
+	force 'org.eclipse.pde:org.eclipse.pde.api.tools:1.3.700'
+	force 'org.eclipse.pde:org.eclipse.pde.api.tools.ui:1.4.0'
+	force 'org.eclipse.pde:org.eclipse.pde.bnd.ui:1.2.0'
+	force 'org.eclipse.pde:org.eclipse.pde.core:3.20.100'
+	force 'org.eclipse.pde:org.eclipse.pde.ds.ui:1.4.0'
+	force 'org.eclipse.pde:org.eclipse.pde.junit.runtime:3.8.100'
+	force 'org.eclipse.pde:org.eclipse.pde.launching:3.13.300'
+	force 'org.eclipse.pde:org.eclipse.pde.runtime:3.8.600'
+	force 'org.eclipse.pde:org.eclipse.pde.spy.event:1.2.0'
+	force 'org.eclipse.pde:org.eclipse.pde.spy.preferences:0.13.500'
+	force 'org.eclipse.pde:org.eclipse.pde.ua.ui:1.4.0'
+	force 'org.eclipse.pde:org.eclipse.pde.ui:3.16.0'
+	force 'org.eclipse.pde:org.eclipse.pde.ui.templates:3.9.0'
+	
+	force 'org.eclipse.platform:org.eclipse.platform:4.35.0'
+	force 'org.eclipse.platform:org.eclipse.search:3.17.100'
+	force 'org.eclipse.platform:org.eclipse.search.core:3.16.100'
+	force 'org.eclipse.platform:org.eclipse.team.core:3.10.600'
+	force 'org.eclipse.platform:org.eclipse.team.ui:3.11.0'
+	force 'org.eclipse.platform:org.eclipse.text:3.14.300'
+	force 'org.eclipse.platform:org.eclipse.ui.genericeditor:1.3.500'
+	//
+	force 'org.eclipse.platform:org.tukaani.xz:1.10.0'
+	force 'org.tukaani:xz:1.10'
+	force 'com.ibm.icu:icu4j:78.1'
+	force 'net.java.dev.jna:jna:5.18.1'
+	force 'net.java.dev.jna:jna-platform:5.18.1'
+	
+	//force 'org.eclipse.jdt:ecj:3.44.0'	
+	//
+	force 'org.eclipse.jdt:ecj:3.43.0'
+	
+	force 'org.eclipse.platform:org.eclipse.equinox.common:3.20.0'
+	force 'org.eclipse.platform:org.eclipse.equinox.preferences:3.11.300'
+	force 'org.eclipse.platform:org.eclipse.equinox.registry:3.12.300'
+	force 'org.eclipse.platform:org.eclipse.equinox.launcher:1.6.1000'
+	force 'org.eclipse.platform:org.eclipse.equinox.p2.core:2.13.0'
+	force 'org.eclipse.platform:org.eclipse.equinox.p2.directorywatcher:1.4.500'
+	force 'org.eclipse.platform:org.eclipse.equinox.p2.engine:2.10.400'
+	force 'org.eclipse.platform:org.eclipse.equinox.p2.metadata:2.9.300'
+	force 'org.eclipse.platform:org.eclipse.equinox.p2.publisher.eclipse:1.6.400'
+	force 'org.eclipse.platform:org.eclipse.equinox.p2.repository:2.9.300'
+	force 'org.eclipse.platform:org.eclipse.equinox.p2.repository.tools:2.4.600'
+	force 'org.eclipse.platform:org.eclipse.equinox.p2.ui:2.8.700'
+	force 'org.eclipse.platform:org.eclipse.equinox.security.ui:1.4.400'
+	force 'org.eclipse.platform:org.eclipse.equinox.simpleconfigurator:1.5.400'
+	
+	
+	force 'org.eclipse.platform:org.eclipse.osgi:3.23.0'
+	force 'org.eclipse.platform:org.eclipse.osgi.compatibility.state:1.2.1100'
+	
+	force 'io.jstach:jstachio-jmustache:1.3.7'
+    
+    ////force 'org.eclipse.platform:org.org.eclipse.swt.svg:3.131.0'
+    //force 'org.eclipse.platform:org.org.eclipse.swt.svg:3.130.100'
+    //
+    force 'org.eclipse.platform:org.eclipse.swt:3.131.0'
+    force 'org.eclipse.platform:org.eclipse.swt.win32.win32.x86_64:3.131.0'
+
+    //force 'org.eclipse.platform:org.org.eclipse.swt.svg:3.131.0'
+    //force 'org.eclipse.platform:org.eclipse.swt:3.132.0'
+    //force 'org.eclipse.platform:org.eclipse.swt.win32.win32.x86_64:3.132.0'
+
+    //TODO: org.eclipse.swt.svg.source_3.131.0.v20251009-2047.jar
+    
+    //TODO: Look at
+    //org.eclipse.userstorage.oauth_1.1.0.v20190307-0457.jar
+    //
+
+   
+   failOnVersionConflict()
+ }
+}
+
+    task showJavaVersion {
+        doLast {
+            println "Java Version: " + JavaVersion.current()
+        }
+    }
+
+    task hello {
+        doLast { task ->
+            println "I'm $task.project.name and rootProject $rootProject"
+        }
+    }
+
+    mavenPublishing {
+      //publishToMavenCentral(SonatypeHost.DEFAULT)
+    
+      // or when publishing to https://s01.oss.sonatype.org
+      publishToMavenCentral(SonatypeHost.S01)
+    
+      signAllPublications()
+    }
+    
+    mavenPublishing {
+      pom {
+        url = "https://github.com/tasksmasher/tasksmasher"
+        inceptionYear = "2023"
+        licenses {
+          license {
+            name = "BSD-3-Clause"
+            url = "https://fossa.com/blog/open-source-software-licenses-101-bsd-3-clause-license/"
+            distribution = "https://fossa.com/blog/open-source-software-licenses-101-bsd-3-clause-license/"
+          }
+        }
+        developers {
+          developer {
+            id = "tashsmasher"
+            name = "Tasksmasher 3"
+            url = "https://github.com/tasksmasher"
+          }
+        }
+        scm {
+          url = "https://github.com/tasksmasher/tasksmasher"
+          connection = "scm:git:git://github.com/tasksmasher/tasksmasher.git"
+          developerConnection = "scm:git:ssh://git@github.com:tasksmasher/tasksmasher.git"
+        }
+      }
+    }
+    
+    dependencies {
+     	compileOnly 'org.projectlombok:lombok:1.18.42'
+    	annotationProcessor 'org.projectlombok:lombok:1.18.42'
+    	testCompileOnly 'org.projectlombok:lombok:1.18.42'
+    	testAnnotationProcessor 'org.projectlombok:lombok:1.18.42'
+	}  
+    
+    task sourcesJar(type: Jar, dependsOn: classes) {
+        archiveClassifier = 'sources'
+        from sourceSets.main.allSource
+    }
+    
+    task javadocJar(type: Jar, dependsOn: javadoc) {
+        archiveClassifier = 'javadoc'
+        from javadoc.destinationDir
+    }
+    
+    artifacts {
+        archives sourcesJar
+        archives javadocJar
+    }    
+}
+
+allprojects {
+
+configurations {
+    sourceArtifacts { // For P2 source jars
+        canBeResolved = true
+        canBeConsumed = false
+    }
+    p2Binaries {     // For P2 binary jars
+        canBeResolved = true
+        canBeConsumed = false
+    }
+    compileOnly.extendsFrom p2Binaries
+    // Resolvable extension for implementation
+    implementation // Ensure it’s recognized (defined by java plugin)
+/*    
+    implementation {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+*/    
+    implementationResolved {
+        extendsFrom configurations.implementation // Explicit reference
+        canBeResolved = true
+        canBeConsumed = false
+    }    
+    // Resolvable configuration for all sources (P2 + non-P2)
+    allSources {
+        canBeResolved = true
+        canBeConsumed = false
+    }
+}
+
+
+// Enhance Eclipse integration
+eclipse {
+    classpath {
+        file {
+            beforeMerged { classpath ->
+                println "Starting classpath generation with ${classpath.entries.size()} initial entries"
+            }
+            whenMerged { classpath ->
+                println "Processing ${classpath.entries.size()} classpath entries"
+                classpath.entries.each { entry ->
+                    if (entry.kind == 'lib') {
+                        def binaryName = new File(entry.path).name
+                        //println "Evaluating library: ${entry.path}"
+                        def sourceJar = configurations.sourceArtifacts.find { src ->
+                            def srcName = src.name
+                            srcName =~ /${binaryName.replace('.jar', '')}\.source_.*/
+                        }
+                        if (sourceJar) {
+                            //println "Attaching source ${sourceJar.path} to ${entry.path}"
+                            entry.sourcePath = fileReference(sourceJar)
+                        } else if (binaryName.contains('org.eclipse.wb.core.java') || 
+                                   binaryName.contains('org.eclipse.wb.core.gef') || 
+                                   binaryName.contains('org.eclipse.wb.core') || 
+                                   binaryName.contains('org.eclipse.nebula.widgets') ||
+                                   binaryName.contains('org.eclipse.ui.texteditor')) {
+                            println "WARNING: No source found for ${entry.path} - BinaryName: \n${binaryName}"
+                            def forcedSource = configurations.sourceArtifacts.find { 
+                              //it.name.contains(binaryName.replace('.jar', '.source'))
+                              def tmp = it.name.replace('.source','')
+                              //println tmp
+                              return tmp.equals(binaryName)
+                            }
+                            if (forcedSource) {
+                                println "Forcing attachment of ${forcedSource.path} to ${entry.path}"
+                                entry.sourcePath = fileReference(forcedSource)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        downloadSources = true
+    }
+}
+
+
+/*	
+	task listDependencies {
+	    doLast {
+	        println "Binary dependencies:"
+	        configurations.compileOnly.each { println it }
+	        println "\nSource dependencies:"
+	        configurations.sourceArtifacts.each { println it }
+	    }
+	}
+	task listDependencies {
+	    doLast {
+	        //println "Binary dependencies:"
+	        //configurations.compileOnly.each { println it }
+	        println "Binary dependencies:"
+	        configurations.p2Binaries.each { println it } // Use the resolvable p2Binaries config
+	        println "\nSource dependencies:"
+	        configurations.sourceArtifacts.each { println it }
+	    }
+	}
+*/	
+	
+	
+/*
+// Task to verify fetched artifacts
+task listDependencies {
+    dependsOn configurations.p2Binaries, configurations.sourceArtifacts // Ensure resolution
+    doLast {
+        println "P2 Binary dependencies:"
+        configurations.p2Binaries.each { println it }
+
+        println "\nP2 Source dependencies:"
+        configurations.sourceArtifacts.each { println it }
+
+        // Include non-P2 dependencies from dependencies.gradle
+        println "\nNon-P2 Binary dependencies (implementation):"
+        configurations.implementation.each { println it }
+
+        // Fetch non-P2 source jars dynamically if available
+        println "\nNon-P2 Source dependencies (if available):"
+        configurations.implementation.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+            def sourceArtifact = artifact.file.path.replace('.jar', '-sources.jar')
+            if (file(sourceArtifact).exists()) {
+                println sourceArtifact
+            }
+        }
+    }
+}
+*/
+
+// Task to verify fetched artifacts
+task listDependencies {
+    dependsOn configurations.p2Binaries, configurations.sourceArtifacts, configurations.implementationResolved
+    doLast {
+        println "P2 Binary dependencies:"
+        configurations.p2Binaries.each { println it }
+
+        println "\nP2 Source dependencies:"
+        configurations.sourceArtifacts.each { println it }
+
+        println "\nNon-P2 Binary dependencies (implementation):"
+        configurations.implementationResolved.each { println it }
+
+        // Check for non-P2 source jars in the cache
+        println "\nNon-P2 Source dependencies (if available):"
+        configurations.implementationResolved.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+            def sourceArtifact = artifact.file.path.replace('.jar', '-sources.jar')
+            if (file(sourceArtifact).exists()) {
+                println sourceArtifact
+            }
+        }
+    }
+}
+
+task copySourceJars(type: Copy) {
+    from configurations.sourceArtifacts
+    into "$buildDir/source-jars"
+    include '*.jar'
+}
+	
+}
+
+allprojects {
+    configurations.all {
+        exclude group: 'xml-apis', module: 'xml-apis' // This is in the JDK now
+    }
+}
+
+gradle.taskGraph.afterTask { task ->	
+    println "Task '${task.name}' completed at ${LocalDateTime.now().format(DateTimeFormatter.ofPattern('yyyy-MM-dd HH:mm:ss'))}"
+}

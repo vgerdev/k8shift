@@ -1,0 +1,15 @@
+description = 'k8shift-logic'
+
+apply plugin: 'java-library'
+sourceSets {
+    main {
+        resources {
+            srcDirs = ['src/main/resources']
+        }
+        java {
+            srcDirs = ['src/main/java']
+        }
+    }
+}
+
+apply from: 'dependencies.gradle'

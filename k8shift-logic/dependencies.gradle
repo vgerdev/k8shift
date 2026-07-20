@@ -1,0 +1,18 @@
+dependencies {
+    api project(':k8shift-commons')
+
+    api 'io.fabric8:kubernetes-client:7.8.0'
+    api 'io.fabric8:openshift-client:7.8.0'
+
+    api 'org.apache.logging.log4j:log4j-api:2.25.2'
+    implementation 'org.apache.logging.log4j:log4j-core:2.25.2'
+
+    // Testing
+    testImplementation(group: 'junit', name: 'junit', version: '4.13.1') {
+        exclude module: 'org.hamcrest'
+    }
+    testImplementation(group: 'pl.pragmatists', name: 'JUnitParams', version: '1.1.1') {
+        exclude module: 'junit'
+    }
+    testImplementation group: 'org.mockito', name: 'mockito-all', version: '1.10.19'
+}

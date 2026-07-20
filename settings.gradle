@@ -1,0 +1,8 @@
+// settings.gradle
+
+rootProject.name = 'k8shift'
+
+include 'k8shift-logic',
+'k8shift-ui',
+'k8shift-commons'
+
