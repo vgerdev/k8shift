@@ -75,13 +75,25 @@ public final class AppContext implements AutoCloseable {
                     "No kubeconfig found. Select a kubeconfig file "
                             + "(for example your Cygwin ~/.kube/config).");
         }
-        connectWithKubeConfig(resolved.get().toString(), null);
+        connectWithKubeConfig(resolved.get().toString(), null, null);
     }
 
     /**
      * Connects using an explicit kubeconfig file path and optional context name.
      */
     public synchronized void connectWithKubeConfig(String path, String contextName)
+            throws ConnectionException {
+        connectWithKubeConfig(path, contextName, null);
+    }
+
+    /**
+     * Connects using kubeconfig for cluster settings and an optional OAuth bearer token.
+     *
+     * @param path         kubeconfig file path
+     * @param contextName  optional context name; null = current context in the file
+     * @param oauthToken   optional OAuth token; when set, overrides token/basic auth from the file
+     */
+    public synchronized void connectWithKubeConfig(String path, String contextName, String oauthToken)
             throws ConnectionException {
         if (path == null || path.isBlank()) {
             throw new ConnectionException("Kubeconfig path is empty");
@@ -95,7 +107,7 @@ public final class AppContext implements AutoCloseable {
         connectionStatus = ConnectionStatus.CONNECTING;
         connectionMessage = "Connecting…";
         try {
-            client = KubernetesClientFactory.createClient(absolute.toString(), contextName);
+            client = KubernetesClientFactory.createClient(absolute.toString(), contextName, oauthToken);
             kubeConfigPath = absolute.toString();
             clusterService = new ClusterService(client);
             namespaceService = new NamespaceService(client);

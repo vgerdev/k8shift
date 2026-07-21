@@ -24,14 +24,14 @@ public final class KubernetesClientFactory {
      * Builds a client for the default (auto-discovered) kubeconfig context.
      */
     public static KubernetesClient createDefaultClient() throws ConnectionException {
-        return createClient(null, null);
+        return createClient(null, null, null);
     }
 
     /**
      * Builds a client for a named context using auto-configuration.
      */
     public static KubernetesClient createClient(String contextName) throws ConnectionException {
-        return createClient(null, contextName);
+        return createClient(null, contextName, null);
     }
 
     /**
@@ -42,14 +42,29 @@ public final class KubernetesClientFactory {
      */
     public static KubernetesClient createClient(String kubeConfigPath, String contextName)
             throws ConnectionException {
+        return createClient(kubeConfigPath, contextName, null);
+    }
+
+    /**
+     * Builds a client from kubeconfig plus an optional OAuth bearer token override.
+     * When {@code oauthToken} is set, it replaces token/basic auth from the file while
+     * keeping server URL, CA data, namespace, and context from the kubeconfig.
+     *
+     * @param kubeConfigPath absolute or relative path to a kubeconfig file; null = Fabric8 autoConfigure
+     * @param contextName    kubeconfig context name; null = current context in the file
+     * @param oauthToken     OAuth bearer token; null/blank = use credentials from kubeconfig
+     */
+    public static KubernetesClient createClient(String kubeConfigPath, String contextName, String oauthToken)
+            throws ConnectionException {
         try {
-            Config config = buildConfig(kubeConfigPath, contextName);
+            Config config = buildConfig(kubeConfigPath, contextName, oauthToken);
             log.info(
-                    "Creating Kubernetes client for kubeconfig={}, context={}, masterUrl={}, namespace={}",
+                    "Creating Kubernetes client for kubeconfig={}, context={}, masterUrl={}, namespace={}, oauthToken={}",
                     kubeConfigPath != null ? kubeConfigPath : "(auto)",
                     config.getCurrentContext() != null ? config.getCurrentContext().getName() : contextName,
                     config.getMasterUrl(),
-                    config.getNamespace());
+                    config.getNamespace(),
+                    oauthToken != null && !oauthToken.isBlank() ? "(provided)" : "(from kubeconfig)");
             return new KubernetesClientBuilder().withConfig(config).build();
         } catch (ConnectionException ex) {
             throw ex;
@@ -63,7 +78,23 @@ public final class KubernetesClientFactory {
     }
 
     public static Config buildConfig(String kubeConfigPath, String contextName) throws ConnectionException {
+        return buildConfig(kubeConfigPath, contextName, null);
+    }
+
+    /**
+     * Resolves the API server URL from a kubeconfig without opening a live connection.
+     * Used to identify the cluster for OAuth-prompt preferences.
+     */
+    public static String resolveMasterUrl(String kubeConfigPath, String contextName)
+            throws ConnectionException {
+        Config config = buildConfig(kubeConfigPath, contextName, null);
+        return config.getMasterUrl();
+    }
+
+    public static Config buildConfig(String kubeConfigPath, String contextName, String oauthToken)
+            throws ConnectionException {
         try {
+            Config config;
             if (kubeConfigPath != null && !kubeConfigPath.isBlank()) {
                 Path path = Path.of(kubeConfigPath.trim()).toAbsolutePath().normalize();
                 if (!Files.isRegularFile(path)) {
@@ -76,7 +107,7 @@ public final class KubernetesClientFactory {
                 String previous = System.getProperty(Config.KUBERNETES_KUBECONFIG_FILE);
                 try {
                     System.setProperty(Config.KUBERNETES_KUBECONFIG_FILE, path.toString());
-                    return Config.autoConfigure(contextName);
+                    config = Config.autoConfigure(contextName);
                 } finally {
                     if (previous != null) {
                         System.setProperty(Config.KUBERNETES_KUBECONFIG_FILE, previous);
@@ -84,8 +115,11 @@ public final class KubernetesClientFactory {
                         System.clearProperty(Config.KUBERNETES_KUBECONFIG_FILE);
                     }
                 }
+            } else {
+                config = Config.autoConfigure(contextName);
             }
-            return Config.autoConfigure(contextName);
+            applyOauthToken(config, oauthToken);
+            return config;
         } catch (ConnectionException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -94,6 +128,29 @@ public final class KubernetesClientFactory {
                             + (kubeConfigPath != null ? " from " + kubeConfigPath : ""),
                     ex);
         }
+    }
+
+    /**
+     * Applies a user-supplied OAuth token so it takes precedence over file credentials.
+     */
+    static void applyOauthToken(Config config, String oauthToken) {
+        if (config == null || oauthToken == null) {
+            return;
+        }
+        String token = oauthToken.trim();
+        if (token.isEmpty()) {
+            return;
+        }
+        if (token.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            token = token.substring(7).trim();
+        }
+        if (token.isEmpty()) {
+            return;
+        }
+        config.setOauthToken(token);
+        // Prefer bearer token over any basic-auth leftovers from the kubeconfig user entry
+        config.setUsername(null);
+        config.setPassword(null);
     }
 
     /**

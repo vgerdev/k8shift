@@ -1,5 +1,6 @@
 package com.zappapps.k8shift.ui.shell;
 
+import com.zappapps.k8shift.commons.config.ClusterAuthPreferences;
 import com.zappapps.k8shift.commons.config.KubeConfigPreferences;
 import com.zappapps.k8shift.commons.exception.K8ShiftException;
 import com.zappapps.k8shift.commons.model.ClusterInfo;
@@ -8,8 +9,12 @@ import com.zappapps.k8shift.commons.model.NamespaceInfo;
 import com.zappapps.k8shift.commons.model.ResourceSummary;
 import com.zappapps.k8shift.logic.context.AppContext;
 import com.zappapps.k8shift.logic.k8s.KubeConfigResolver;
+import com.zappapps.k8shift.logic.k8s.KubernetesClientFactory;
 import com.zappapps.k8shift.ui.content.ContentArea;
 import com.zappapps.k8shift.ui.dialog.KubeConfigFileDialog;
+import com.zappapps.k8shift.ui.dialog.OauthTokenDialog;
+import com.zappapps.k8shift.ui.dialog.OauthTokenDialog.Outcome;
+import com.zappapps.k8shift.ui.dialog.OauthTokenDialog.Result;
 import com.zappapps.k8shift.ui.jobs.UiJobs;
 import com.zappapps.k8shift.ui.navigation.NavItem;
 import com.zappapps.k8shift.ui.navigation.NavSidebar;
@@ -128,7 +133,9 @@ public final class MainShell implements AutoCloseable {
     }
 
     /**
-     * Resolve kubeconfig (last-used → env → ~/.kube/config), prompt if missing, then connect.
+     * Resolve kubeconfig (last-used → env → ~/.kube/config), prompt if missing,
+     * then connect. OAuth is prompted only for unknown clusters or clusters
+     * previously marked as needing a token (see {@link ClusterAuthPreferences}).
      */
     private void connectAndLoad() {
         Optional<String> path = ensureKubeConfigPath(false);
@@ -181,12 +188,61 @@ public final class MainShell implements AutoCloseable {
         appContext.setKubeConfigPath(path);
         topBar.setKubeConfigPath(path);
         contentArea.setKubeConfigPath(path);
+
+        // Identify cluster from kubeconfig (API server URL) before any live connect
+        final String serverUrl;
+        try {
+            serverUrl = KubernetesClientFactory.resolveMasterUrl(path, null);
+        } catch (Exception ex) {
+            log.error("Failed to load kubeconfig for cluster identity", ex);
+            String msg = ex.getMessage() != null ? ex.getMessage() : "Failed to load kubeconfig";
+            topBar.setConnectionStatus(ConnectionStatus.ERROR, msg);
+            contentArea.updateHome(null, ConnectionStatus.ERROR, msg);
+            return;
+        }
+
+        Optional<Boolean> knownOauth = ClusterAuthPreferences.getOauthPromptRequired(serverUrl);
+        String oauthToken = null;
+
+        if (knownOauth.isEmpty()) {
+            // First time for this API server: prompt; empty token = no OAuth needed
+            Result prompt = OauthTokenDialog.promptFirstTime(shell, path, serverUrl);
+            if (prompt.isCancelled()) {
+                topBar.setConnectionStatus(ConnectionStatus.DISCONNECTED, "Connection cancelled");
+                contentArea.updateHome(null, ConnectionStatus.DISCONNECTED, "Connection cancelled");
+                return;
+            }
+            boolean needsOauth = prompt.getOutcome() == Outcome.TOKEN;
+            if (!ClusterAuthPreferences.saveOauthPromptRequiredQuietly(serverUrl, needsOauth)) {
+                log.warn("Could not persist OAuth preference for cluster {} to {}",
+                        serverUrl, ClusterAuthPreferences.getPreferencesFile());
+            } else {
+                log.info("Saved OAuth prompt preference for {}: required={}", serverUrl, needsOauth);
+            }
+            if (needsOauth) {
+                oauthToken = prompt.getToken();
+            }
+        } else if (Boolean.TRUE.equals(knownOauth.get())) {
+            // Known EKS-style cluster: always prompt for a fresh token
+            Result prompt = OauthTokenDialog.promptRequired(shell, path, serverUrl);
+            if (prompt.isCancelled() || prompt.getOutcome() != Outcome.TOKEN) {
+                topBar.setConnectionStatus(ConnectionStatus.DISCONNECTED, "Connection cancelled");
+                contentArea.updateHome(null, ConnectionStatus.DISCONNECTED, "OAuth token not provided");
+                return;
+            }
+            oauthToken = prompt.getToken();
+        } else {
+            // Known non-OAuth cluster (e.g. DigitalOcean): connect with kubeconfig only
+            log.info("Cluster {} does not require OAuth prompt; using kubeconfig credentials", serverUrl);
+        }
+
+        final String tokenForConnect = oauthToken;
         topBar.setConnectionStatus(ConnectionStatus.CONNECTING, "Connecting via " + path + "…");
         contentArea.updateHome(null, ConnectionStatus.CONNECTING, "Connecting…");
 
         UiJobs.run(display, () -> {
             try {
-                appContext.connectWithKubeConfig(path, null);
+                appContext.connectWithKubeConfig(path, null, tokenForConnect);
                 List<NamespaceInfo> namespaces = appContext.getNamespaceService().listNamespaces();
                 return new ConnectResult(appContext.getClusterInfo(), namespaces, appContext.getKubeConfigPath(), null);
             } catch (K8ShiftException ex) {
